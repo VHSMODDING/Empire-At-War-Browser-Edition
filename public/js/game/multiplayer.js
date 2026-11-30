@@ -13,6 +13,7 @@ import { contentNow } from '../content.js';
 import { listingContent, listLocalPref, setListLocalPref, describeListing, detailLines } from './lobbycontent.js';
 import { listSaves, getSave, deleteSave, importSaveFile, validate, packSave, unpackSave } from './savegame.js';
 import { inApp } from '../platform.js';
+import { openLanScreen } from './lanscreen.js';
 import { optionBoxes, offersRandomEvents, popCapRowsLayout, popCapSliders, popCapText } from './campaignsettings.js';
 
 const T = (id, fallback) => {
@@ -110,7 +111,16 @@ async function askJoinCode() {
   dlg.setText('IDC_OK', 'Join');
   const cancel = dlg.def.controls.find(c => c.id === 'IDC_CANCEL_BUTTON'),
     ok = dlg.def.controls.find(c => c.id === 'IDC_OK');
-  const paste = cancel && ok && dlg.clone('IDC_CANCEL_BUTTON', 'IDC_SWR_PASTE_CODE', parseFloat(dlg.ctl('IDC_CANCEL_BUTTON').style.left) + (parseFloat(dlg.ctl('IDC_OK').style.left) - parseFloat(dlg.ctl('IDC_CANCEL_BUTTON').style.left)) / 2, null);
+  const paste =
+    cancel &&
+    ok &&
+    dlg.clone(
+      'IDC_CANCEL_BUTTON',
+      'IDC_SWR_PASTE_CODE',
+      parseFloat(dlg.ctl('IDC_CANCEL_BUTTON').style.left) +
+        (parseFloat(dlg.ctl('IDC_OK').style.left) - parseFloat(dlg.ctl('IDC_CANCEL_BUTTON').style.left)) / 2,
+      null
+    );
   if (paste) {
     paste.classList.remove('off');
     dlg.setText('IDC_SWR_PASTE_CODE', 'Paste');
@@ -407,7 +417,67 @@ const KINDS = {
   }
 };
 
-export async function openMultiplayer({
+// the desktop app's LAN: games on the local network, hosted by the apps themselves (src-tauri/src/lan.rs)
+async function openLanLobby(args) {
+  const { maps, landMaps = [], customMaps = { space: [], land: [] }, factions, audio, launch, relaunch, quit, back, version } = args;
+  const data = dataFingerprint();
+  const campaigns = await multiplayerCampaigns();
+  const campaignName = n => {
+    const c = campaigns.find(x => x.name.toUpperCase() === String(n).toUpperCase());
+    return c ? c.label : String(n).replace(/_/g, ' ');
+  };
+  const screen = openLanScreen({
+    version,
+    data,
+    name: storedName() || 'Player' + (1000 + Math.floor(Math.random() * 9000)),
+    storeName,
+    describe: g => detailLines(g, { version, data }),
+    typeLabel,
+    mapName: g => (g.mode === 'galactic' ? campaignName(g.map) : mapTitle(g.map)),
+    hostOptions: name => hostOptions({ name, campaigns, landMaps, customMaps }),
+    askPassword,
+    newGameId,
+    async enter({ server, gameId, host, options, password, name }) {
+      const net = new NetSession();
+      await net.connect(gameId, { host, name, gated: true, server });
+      screen.close();
+      const ok = await openStaging({
+        net,
+        host,
+        name,
+        maps,
+        landMaps,
+        customMaps,
+        campaigns,
+        factions,
+        audio,
+        version,
+        data,
+        launch,
+        relaunch,
+        quit,
+        K: KINDS.lan,
+        kind: 'lan',
+        options,
+        password,
+        back: () => openMultiplayer(args)
+      });
+      if (!ok) {
+        net.close();
+        back();
+      }
+    },
+    exit: back
+  });
+  return true;
+}
+
+export async function openMultiplayer(args) {
+  if (args.kind === 'lan' && inApp()) return openLanLobby(args);
+  return openInternetLobby(args);
+}
+
+async function openInternetLobby({
   maps,
   landMaps = [],
   customMaps = { space: [], land: [] },
@@ -691,7 +761,9 @@ export async function openMultiplayer({
     (async () => {
       const listed = await listGames().catch(() => []);
       const g = Array.isArray(listed) ? listed.find(x => x && x.id === invited) : null;
-      const what = g ? `Join "${String(g.name).slice(0, 48)}", hosted by ${String(g.host).slice(0, 32)}?` : 'Join the game you were invited to?';
+      const what = g
+        ? `Join "${String(g.name).slice(0, 48)}", hosted by ${String(g.host).slice(0, 32)}?`
+        : 'Join the game you were invited to?';
       if (!(await confirmBox(what))) return;
       say('Joining the game you were invited to…');
       enter(invited, false);
@@ -703,7 +775,11 @@ export async function openMultiplayer({
     const anchor = dlg.ctl(K.join),
       f = dlg.ctl('IDC_SET_FILTER_BUTTON');
     const rowOf = (top, skip) =>
-      anchor ? [...anchor.parentNode.querySelectorAll('.dlg-btn')].filter(e => !skip.includes(e) && !e.hidden && Math.abs(px(e, 'top') - top) < 8) : [];
+      anchor
+        ? [...anchor.parentNode.querySelectorAll('.dlg-btn')].filter(
+            e => !skip.includes(e) && !e.hidden && Math.abs(px(e, 'top') - top) < 8
+          )
+        : [];
     let b = null;
     if (f && dlg.clone('IDC_SET_FILTER_BUTTON', 'IDC_SWR_JOIN_BY_CODE')) {
       f.hidden = true;
@@ -730,7 +806,8 @@ export async function openMultiplayer({
         next = Math.min(...row.map(e => px(e, 'left')).filter(x => x >= left + px(b, 'width')));
       const gap = Number.isFinite(prev) ? left - prev : 10,
         want = Math.max(...row.map(e => px(e, 'width')));
-      if (Number.isFinite(next) && Number.isFinite(want)) b.style.width = Math.max(px(b, 'width'), Math.min(want, next - gap - left)) + 'px';
+      if (Number.isFinite(next) && Number.isFinite(want))
+        b.style.width = Math.max(px(b, 'width'), Math.min(want, next - gap - left)) + 'px';
       dlg.setText('IDC_SWR_JOIN_BY_CODE', 'Join by Code');
       dlg.on('IDC_SWR_JOIN_BY_CODE', byCode);
     }
@@ -1007,7 +1084,7 @@ async function openStaging(args) {
         data,
         kind,
         password: host ? options?.password || '' : '',
-        invites: host ? inviteLines(net.gameId, kind) : null,
+        invites: host && !net.local ? inviteLines(net.gameId, kind) : null,
         initial,
         resume: resumed,
         started: ib => {
@@ -1128,7 +1205,7 @@ async function openStaging(args) {
 
   const humans = () => slots.filter(s => s.kind === 'human');
   const listing = () =>
-    kind !== 'lan' &&
+    (kind !== 'lan' || net.local) &&
     net.setListing({
       name: st.name,
       host: name,
@@ -1931,13 +2008,14 @@ async function openStaging(args) {
     net.lock(false);
     publish();
   } else render();
-  const beat = host && kind !== 'lan' ? setInterval(listing, 30000) : 0;
+  const beat = host && (kind !== 'lan' || net.local) ? setInterval(listing, 30000) : 0;
   if (host && st.type === 'campaign' && !campaigns.some(c => !c.variants))
     addChat(
       '',
       'This game data has no multiplayer campaign: its single-player conquests are offered. Players on the host side play in co-op; other sides get the story of their own faction where the conquest has one.'
     );
-  if (host) {
+  if (host && net.local) addChat('', 'Players on your network see this game in their LAN screen. They can also join by your address.');
+  else if (host) {
     for (const line of inviteLines(net.gameId, kind)) addChat('', line.text, line.copy);
   }
   return true;
