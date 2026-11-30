@@ -19,6 +19,21 @@
 
 # Empire at War: Browser Edition
 
+> **About this fork (VHSMODDING).** This fork makes the desktop app the same on macOS and Windows, and lets Mac and
+> Windows players play together:
+>
+> - **Cross-play Mac ↔ Windows, on LAN and online.** The macOS app could not reach the online lobby (its page origin
+>   `swr://localhost` was refused). The app now carries a small bridge, so both systems connect the same way.
+> - **A real LAN, no internet needed.** Apps find each other on the local network by themselves, and the host's app
+>   runs the game lobby. A new LAN screen shows the games on the network, the players, a chat, your addresses, and
+>   lets you join by IP when discovery is blocked. On first start, allow the app through the firewall.
+> - **Steam Workshop mods on macOS.** Workshop and local mods are now found and loaded on macOS (and Linux) the way
+>   they are on Windows.
+>
+> Downloads: [Releases](https://github.com/VHSMODDING/Empire-At-War-Browser-Edition/releases/latest) — a universal
+> `.app` for macOS (Apple silicon and Intel) and a `setup.exe` for Windows, built from the same code. The builds are
+> not signed: on macOS right-click → Open the first time; on Windows choose "More info" → "Run anyway".
+
 *Star Wars: Empire at War* came out in 2006, and *Forces of Corruption* followed it. Nearly twenty years on, people
 still play them, and the modding community keeps them alive with huge total-conversion mods. The original engine has
 not kept up. It is 32-bit and single-threaded, and it was built for the hardware of its day. Large mod battles can
